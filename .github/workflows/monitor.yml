@@ -1,0 +1,33 @@
+name: "Studio Animasi: cek Devbox & server AI"
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      uji:
+        description: "Kirim email uji (run sengaja gagal)"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  cek:
+    name: "Devbox / server AI Studio Animasi"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cek status
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          TEST: ${{ github.event.inputs.uji || 'false' }}
+        run: python3 check.py
+      # GitHub pauses scheduled workflows in repos without activity for 60 days: a monthly heartbeat commit keeps it on.
+      - name: Jaga jadwal tetap aktif
+        if: always() && github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%d%H)" = "0100" ] && [ "$(date -u +%M)" -lt 10 ]; then
+            git config user.name "studio-animasi-monitor"; git config user.email "actions@users.noreply.github.com"
+            date -u > .keepalive && git add .keepalive && git commit -m "keepalive" && git push
+          fi
