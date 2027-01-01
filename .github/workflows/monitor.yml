@@ -1,4 +1,4 @@
-name: "Studio Animasi: cek Devbox & server AI"
+name: "MYA Motion: cek Devbox & server AI"
 on:
   schedule:
     - cron: "*/10 * * * *"
@@ -12,7 +12,7 @@ permissions:
   contents: write
 jobs:
   cek:
-    name: "Devbox / server AI Studio Animasi"
+    name: "Devbox / server AI MYA Motion"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
