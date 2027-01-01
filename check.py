@@ -28,8 +28,8 @@ HOW = {
     "tts": "Mesin suara AI di Devbox (VoiceStudio/OmniVoice, port 3900) mati, video tidak bisa dibuatkan suara. "
            "Jalankan di terminal Devbox: bash ~/projects/voiceweb/start.sh",
     "web": "Web MYA Motion di Devbox (port 8091) mati. Jalankan di terminal Devbox: bash ~/projects/animweb/start.sh",
-    "ollama": "Server AI lokal kampus (Ollama 10.33.33.11) mati. Studio otomatis memakai Claude (Copilot) sebagai cadangan, "
-              "jadi web tetap jalan. Bila berlangsung lama, hubungi admin Local-AI kampus.",
+    "ollama": "Server AI lokal kampus (Ollama 10.33.33.11) mati. Studio otomatis memakai Copilot (model paling hemat) sebagai "
+              "cadangan, jadi web tetap jalan. Bila berlangsung lama, hubungi admin Local-AI kampus.",
 }
 NAMES = {"devbox": "Devbox", "tts": "Mesin suara AI (Devbox)", "web": "Web MYA Motion", "ollama": "Server AI lokal kampus"}
 
@@ -50,6 +50,37 @@ else:
 if TEST and not down:
     down.append(("devbox", 10.0))
 
+
+def wake_backup() -> str:
+    """Devbox off: the backup server (private Hugging Face Space) is woken and kept awake (a free Space sleeps after
+    48 hours without visits). It takes over by itself once it runs; this only makes sure it is running."""
+    sid, tok = os.environ.get("HF_SPACE"), os.environ.get("HF_TOKEN")
+    if not (sid and tok):
+        return "server cadangan belum disiapkan"
+    h = {"Authorization": f"Bearer {tok}"}
+    try:
+        rt = json.load(urllib.request.urlopen(urllib.request.Request(f"https://huggingface.co/api/spaces/{sid}/runtime", headers=h), timeout=30))
+        stage = rt.get("stage", "?")
+        if stage in ("SLEEPING", "STOPPED", "PAUSED", "RUNTIME_ERROR"):
+            urllib.request.urlopen(urllib.request.Request(f"https://huggingface.co/api/spaces/{sid}/restart", headers=h, method="POST"), timeout=30)
+            return f"server cadangan dibangunkan (tadinya {stage})"
+        host = "https://" + sid.replace("/", "-").replace("_", "-").lower() + ".hf.space/"
+        urllib.request.urlopen(urllib.request.Request(host, headers=h), timeout=30)
+        return f"server cadangan {stage}"
+    except Exception as e:  # noqa: BLE001 - reported in the summary, the e-mail still goes out
+        return f"server cadangan tidak bisa dihubungi ({e.__class__.__name__})"
+
+
+backup_note = ""
+if any(k == "devbox" for k, _ in down) and not TEST:
+    backup_note = wake_backup()
+    bq = urllib.request.Request(f"{URL}/rest/v1/worker_status?select=last_seen,info&id=eq.cadangan",
+                                headers={"apikey": KEY, "Authorization": f"Bearer {KEY}"})
+    b = json.load(urllib.request.urlopen(bq, timeout=30))
+    if b and minutes(b[0]["last_seen"]) < 2 and (b[0].get("info") or {}).get("state") in ("active", "draining"):
+        backup_note += "; web sedang dilayani server cadangan (semua fitur jalan, lebih lambat)"
+    print(backup_note)
+
 lines = []
 for k, m in down:
     state = f"sejak {m:.0f} menit lalu" if m < 99999 else "belum pernah melapor"
@@ -57,12 +88,14 @@ for k, m in down:
 summary = os.environ.get("GITHUB_STEP_SUMMARY")
 if summary:
     with open(summary, "a") as f:
-        f.write("# MYA Motion\n\n" + ("\n".join(f"- ⚠️ {x}" for x in lines) if lines else "- ✅ Devbox, mesin suara, web, dan AI kampus menyala.") + "\n")
+        f.write("# MYA Motion\n\n" + ("\n".join(f"- ⚠️ {x}" for x in lines) if lines else "- ✅ Devbox, mesin suara, web, dan AI kampus menyala.")
+                + (f"\n- ⚡ {backup_note}" if backup_note else "") + "\n")
 due = [(k, m) for k, m in down if TEST or alert_now(m)]
 for x in lines:
     print(x)
 if due:
     for k, m in due:
-        print(f"::error title={'[UJI] ' if TEST else ''}{NAMES.get(k, k)} mati::{HOW.get(k, '')}")
+        extra = f" Status: {backup_note}." if k == "devbox" and backup_note else ""
+        print(f"::error title={'[UJI] ' if TEST else ''}{NAMES.get(k, k)} mati::{HOW.get(k, '')}{extra}")
     sys.exit(1)
 print("Tidak ada yang perlu dikabarkan sekarang." if down else "Semua menyala.")

@@ -21,6 +21,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          HF_SPACE: ${{ secrets.HF_SPACE }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           TEST: ${{ github.event.inputs.uji || 'false' }}
         run: python3 check.py
       # GitHub pauses scheduled workflows in repos without activity for 60 days: a monthly heartbeat commit keeps it on.
